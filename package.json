@@ -11,6 +11,8 @@
     "seed:generate": "node --import tsx scripts/generate-seed.ts"
   },
   "dependencies": {
+    "@refinedev/core": "^5.0.12",
+    "@refinedev/supabase": "^6.0.2",
     "@supabase/supabase-js": "^2.119.0",
     "@tailwindcss/vite": "^4.2.2",
     "@vitejs/plugin-react-swc": "^4.3.0",

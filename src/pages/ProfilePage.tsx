@@ -7,11 +7,12 @@ import {
     type KeyboardEvent,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { Pencil, Key, LogOut, X, ArrowLeft } from 'lucide-react'
+import { Pencil, Key, LogOut, X, ArrowLeft, ShieldCheck } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { PasswordField } from '@/components/auth/AuthComponents'
 import { useAuth } from '@/components/contexts/AuthContext'
 import { useExclusions } from '@/components/hooks/useExclusions'
+import { useAdminAccess } from '@/components/hooks/useAdminAccess'
 import { ExclusionsSection } from '@/components/profile/ExclusionsSection'
 import { validators, AuthError } from '@/services/auth'
 import '@/styles/profile.css'
@@ -29,6 +30,7 @@ type EditableField = 'username' | 'email'
 
 export default function ProfilePage() {
     const { user, logout, updateProfile, changePassword } = useAuth()
+    const { access } = useAdminAccess(user?.id)
     const { exclusions, add: addExclusion, remove: removeExclusion } =
         useExclusions(user?.id)
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -268,6 +270,12 @@ export default function ProfilePage() {
                                     <Key size={16} aria-hidden="true" />
                                     <span>Изменить пароль</span>
                                 </button>
+                                {access === 'granted' && (
+                                    <Link to="/admin" className="profile-change-password">
+                                        <ShieldCheck size={16} aria-hidden="true" />
+                                        <span>Админка Cookify</span>
+                                    </Link>
+                                )}
 
                                 <button
                                     type="button"
@@ -559,4 +567,4 @@ function PasswordModal({ onClose, onSubmit }: PasswordModalProps) {
             </div>
         </div>
     )
-}   
+}

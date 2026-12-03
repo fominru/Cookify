@@ -19,6 +19,7 @@ import { resetPasswordPath } from '@/services/supabase'
 const RecipePage = lazy(() => import('@/pages/RecipePage'))
 const CookingModePage = lazy(() => import('@/pages/CookingModePage'))
 const UploadRecipePage = lazy(() => import('@/pages/UploadRecipePage'))
+const AdminPage = lazy(() => import('@/pages/AdminPage'))
 
 function PageFallback() {
     return (
@@ -60,6 +61,9 @@ export default function App() {
                             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                             <Route path={resetPasswordPath} element={<ResetPasswordPage />} />
                             <Route path="/register" element={<RegisterPage />} />
+                            <Route path="/admin/*" element={
+                                <ProtectedRoute><AdminPage /></ProtectedRoute>
+                            } />
                             <Route
                                 path="/profile"
                                 element={
