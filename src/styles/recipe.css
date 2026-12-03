@@ -576,6 +576,12 @@
 @media (max-width: 720px) { .ur__step-extra { grid-template-columns: 1fr; } }
 .ur__step-extra .ur__field { margin-bottom: 0; }
 
+.ur__step-image { display: grid; justify-items: start; gap: 0.625rem; margin-top: 0.875rem; }
+.ur__step-preview { display: block; max-width: 100%; max-height: 220px; border-radius: 12px; object-fit: contain; }
+.ur__step-image-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.ur__step-image-actions .ur__add:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.ur__step-image-error { font-size: 0.875rem; font-weight: 600; color: #D14A3D; }
+
 .ur__check {
     margin-top: 2.5rem;
     padding: 1.5rem;

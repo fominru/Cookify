@@ -36,6 +36,7 @@ interface Args {
     activeTab: TabId
     favorites: Set<string>
     cookedIds: Set<string>
+    hiddenRecommendationIds: ReadonlySet<string>
     /** Из модалки «Кнопка Ингредиенты». Уже нормализованные (lowercase). */
     chosenIngredients: string[]
     /** Из профиля. Уже нормализованные (lowercase). */
@@ -63,6 +64,7 @@ export function useFilteredRecipes({
     activeTab,
     favorites,
     cookedIds,
+    hiddenRecommendationIds,
     chosenIngredients,
     excludedIngredients,
     sidebarFilters,
@@ -78,6 +80,8 @@ export function useFilteredRecipes({
             list = list.filter((r) => favorites.has(r.id))
         } else if (activeTab === 'cooked') {
             list = list.filter((r) => cookedIds.has(r.id))
+        } else if (hiddenRecommendationIds.size > 0) {
+            list = list.filter((r) => !hiddenRecommendationIds.has(r.id))
         }
 
         /* ── Поиск ── */
@@ -167,6 +171,7 @@ export function useFilteredRecipes({
         activeTab,
         favorites,
         cookedIds,
+        hiddenRecommendationIds,
         chosenIngredients,
         excludedIngredients,
         sidebarFilters,

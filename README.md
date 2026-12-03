@@ -6,7 +6,7 @@ React + TypeScript + Vite для интерфейса. Supabase Auth для вх
 
 Сайт: https://cookify-project.netlify.app
 
-Общий проект Supabase: `Cookify` в организации `Senior Pomidor Team`, идентификатор `sndefntxsbwilhkasrfv`. Таблицы, правила доступа, хранилище и 36 исходных рецептов уже установлены. Повторно запускать миграции на этом проекте не нужно.
+Общий проект Supabase: `Cookify` в организации `Senior Pomidor Team`, идентификатор `sndefntxsbwilhkasrfv`. Таблицы, правила доступа, хранилище и 36 исходных рецептов уже установлены первыми двумя миграциями. Для фото шагов нужна миграция `20261115000300_step_images.sql`.
 
 Для подключения копии из архива создайте `.env.local` в папке с `package.json`:
 
@@ -22,7 +22,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_MjdCflE6khj5aL1SuSWGYg_VE15TdaG
 ## Подготовить общий Supabase для команды
 
 1. Создайте проект в [Supabase](https://supabase.com/dashboard). Одного проекта достаточно для общего каталога и аккаунтов всей команды.
-2. В **SQL Editor** нового проекта запустите по очереди файлы из папки [supabase/migrations](supabase/migrations). Сначала `20261115000100_schema.sql`, затем `20261115000200_seed.sql`. Первый создаёт таблицы, правила доступа и хранилище, второй добавляет 36 исходных рецептов. Миграции можно также применить Supabase CLI командой `supabase db push` после `supabase link`.
+2. В **SQL Editor** нового проекта запустите SQL-файлы из папки [supabase/migrations](supabase/migrations) по порядку имён. `20261115000100_schema.sql` создаёт схему, `20261115000200_seed.sql` добавляет 36 исходных рецептов, `20261115000300_step_images.sql` включает фото шагов. Если первые две миграции уже применены, выполните только третью. Миграции можно также применить Supabase CLI командой `supabase db push` после `supabase link`.
 3. В настройках подключения проекта скопируйте **Project URL** и **Publishable key**. Они используются во фронтенде и подходят для передачи команде. Пароль БД и ключи `sb_secret_…` / `service_role` держите на стороне администратора.
 4. В **Authentication → Sign In / Providers → Email** включите регистрацию по паролю и подтверждение email и задайте длину OTP **8 цифр**, чтобы она совпадала с формой регистрации. После подключения SMTP в **Authentication → Emails → Templates → Confirm sign up** вставьте содержимое [confirmation.html](supabase/templates/confirmation.html). Шаблон передаёт пользователю код из `{{ .Token }}`, который вводится в форме регистрации. На текущем Free без собственного SMTP панель не позволяет редактировать шаблон.
 5. Для регистрации участников с обычными адресами подключите свой SMTP в Supabase. Встроенный почтовый сервис Supabase отправляет письма только на адреса участников панели проекта. Для быстрой проверки входа можно заранее создать и подтвердить демонстрационный аккаунт в **Authentication → Users**.
@@ -50,7 +50,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
 npm run dev
 ```
 
-Откройте [http://localhost:5173](http://localhost:5173). Для локальной базы с тестовой почтой можно запустить Docker и выполнить `supabase start` из этой же папки. CLI применит обе миграции. Подставьте локальные URL и Publishable key из вывода CLI в `.env.local`. Веб-интерфейс Inbox (Mailpit) покажет письма с кодами. Остановка через `supabase stop`.
+Откройте [http://localhost:5173](http://localhost:5173). Для локальной базы с тестовой почтой можно запустить Docker и выполнить `supabase start` из этой же папки. CLI применит миграции. Подставьте локальные URL и Publishable key из вывода CLI в `.env.local`. Веб-интерфейс Inbox (Mailpit) покажет письма с кодами. Остановка через `supabase stop`.
 
 ## Выложить на Netlify
 

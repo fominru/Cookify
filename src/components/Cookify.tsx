@@ -30,6 +30,18 @@ const TABS: { id: TabId; label: string }[] = [
     { id: 'cooked', label: 'Приготовлено' },
 ]
 
+function readHiddenRecommendations(key: string): Set<string> {
+    try {
+        const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+        if (Array.isArray(saved)) {
+            return new Set(saved.filter((id): id is string => typeof id === 'string'))
+        }
+    } catch {
+        // The feed is still usable when browser storage is unavailable.
+    }
+    return new Set()
+}
+
 /* ═══════════════════════════════════════════
    IngredientsDropdown — на карточке (просмотр)
    Portal-based: панель рендерится в body, не клиппится оверфлоу.
@@ -134,11 +146,12 @@ interface RecipeCardProps {
     rating: { average: number; count: number }
     onToggleFavorite: (id: string) => void
     onMarkCooked: (id: string) => void
+    onHideRecommendation?: (id: string) => void
     showCookButton?: boolean
 }
 
 const RecipeCard = memo(function RecipeCard({
-    recipe, isFavorite, isCooked, rating, onToggleFavorite, onMarkCooked,
+    recipe, isFavorite, isCooked, rating, onToggleFavorite, onMarkCooked, onHideRecommendation,
     showCookButton = true,
 }: RecipeCardProps) {
     const [imgErr, setImgErr] = useState(false)
@@ -235,19 +248,37 @@ const RecipeCard = memo(function RecipeCard({
                     </div>
                 </div>
 
-                {showCookButton && (
-                    <button
-                        type="button"
-                        className={`ck-card__cook-btn ${isCooked ? 'ck-card__cook-btn--done' : ''}`}
-                        onClick={(e) => { e.stopPropagation(); onMarkCooked(recipe.id) }}
-                        aria-pressed={isCooked}
-                        aria-label={isCooked ? 'Уже в Приготовлено' : 'Отметить как приготовленное'}
-                        disabled={isCooked}
-                    >
-                        {isCooked
-                            ? (<><Check size={14} aria-hidden="true" /> В «Приготовлено»</>)
-                            : (<><Plus size={14} aria-hidden="true" /> Приготовлено</>)}
-                    </button>
+                {(showCookButton || onHideRecommendation) && (
+                    <div className="ck-card__actions">
+                        {showCookButton && (
+                            <button
+                                type="button"
+                                className={`ck-card__cook-btn ${isCooked ? 'ck-card__cook-btn--done' : ''}`}
+                                onClick={(e) => { e.stopPropagation(); onMarkCooked(recipe.id) }}
+                                aria-pressed={isCooked}
+                                aria-label={isCooked ? 'Уже в Приготовлено' : 'Отметить как приготовленное'}
+                                disabled={isCooked}
+                            >
+                                {isCooked
+                                    ? (<><Check size={14} aria-hidden="true" /> В «Приготовлено»</>)
+                                    : (<><Plus size={14} aria-hidden="true" /> Приготовлено</>)}
+                            </button>
+                        )}
+                        {onHideRecommendation && (
+                            <button
+                                type="button"
+                                className="ck-card__hide"
+                                aria-label={`Скрыть из рекомендаций «${recipe.title}»`}
+                                title="Скрыть из рекомендаций"
+                                onClick={(event) => {
+                                    event.stopPropagation()
+                                    onHideRecommendation(recipe.id)
+                                }}
+                            >
+                                <X size={16} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
                 )}
             </div>
         </article>
@@ -918,6 +949,11 @@ export default function CookifyApp() {
     const { user } = useAuth()
     const navigate = useNavigate()
     const [activeTab, setActiveTab] = useState<TabId>('recommendations')
+    const hiddenRecommendationsKey = `cookify:hidden-recommendations:${user?.id ?? 'guest'}`
+    // FavoritesProvider remounts the home page when the active account changes.
+    const [hiddenRecommendationIds, setHiddenRecommendationIds] = useState(
+        () => readHiddenRecommendations(hiddenRecommendationsKey),
+    )
     /** Поиск рецептов — единственный (поиск по сайту в Header убран). */
     const [recipeSearch, setRecipeSearch] = useState('')
     const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -946,6 +982,22 @@ export default function CookifyApp() {
     const [showScrollTop, setShowScrollTop] = useState(false)
     const [pendingUnfav, setPendingUnfav] = useState<string | null>(null)
     const [pendingUncook, setPendingUncook] = useState<string | null>(null)
+
+    useEffect(() => {
+        try {
+            if (hiddenRecommendationIds.size > 0) {
+                localStorage.setItem(hiddenRecommendationsKey, JSON.stringify([...hiddenRecommendationIds]))
+            } else {
+                localStorage.removeItem(hiddenRecommendationsKey)
+            }
+        } catch {
+            // Keep the hidden recipes in memory for this visit.
+        }
+    }, [hiddenRecommendationIds, hiddenRecommendationsKey])
+
+    const hideRecommendation = useCallback((id: string) => {
+        setHiddenRecommendationIds((current) => new Set(current).add(id))
+    }, [])
 
     useEffect(() => {
         const handler = () => setShowScrollTop(window.scrollY > 400)
@@ -1020,6 +1072,7 @@ export default function CookifyApp() {
         activeTab,
         favorites,
         cookedIds,
+        hiddenRecommendationIds,
         chosenIngredients,
         excludedIngredients: exclusions,
         sidebarFilters: selectedFilters,
@@ -1040,6 +1093,8 @@ export default function CookifyApp() {
     /** Toolbar-CTA «Загрузить рецепт» показываем только на «Рекомендациях». */
     const isRecommendations = activeTab === 'recommendations'
     const isCookedTab = activeTab === 'cooked'
+    const allRecommendationsHidden = isRecommendations && visibleRecipes.length === 0
+        && recipes.length > 0 && recipes.every((recipe) => hiddenRecommendationIds.has(recipe.id))
 
     /* ─── Empty/auth states ─── */
     const showAuthGate = !user && activeTab !== 'recommendations'
@@ -1251,6 +1306,23 @@ export default function CookifyApp() {
                             </div>
                         )}
 
+                        {isRecommendations && (
+                            <div className="ck-recommendations-hidden">
+                                <span role="status">
+                                    {hiddenRecommendationIds.size > 0 && `Скрыто рецептов: ${hiddenRecommendationIds.size}`}
+                                </span>
+                                {hiddenRecommendationIds.size > 0 && (
+                                    <button
+                                        type="button"
+                                        className="ck-clear-filters"
+                                        onClick={() => setHiddenRecommendationIds(new Set())}
+                                    >
+                                        Вернуть скрытые
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
                         {favoritesError && <p className="ck-grid__empty-text" role="alert">{favoritesError}</p>}
                         {catalogError ? (
                             <div className="ck-grid__empty" role="alert">
@@ -1284,11 +1356,15 @@ export default function CookifyApp() {
                                 {visibleRecipes.length === 0 ? (
                                     <div className="ck-grid__empty" role="status">
                                         <span className="ck-grid__empty-icon" aria-hidden="true">🔍</span>
-                                        <h3 className="ck-grid__empty-title">Ничего не найдено</h3>
+                                        <h3 className="ck-grid__empty-title">
+                                            {allRecommendationsHidden ? 'Все рекомендации скрыты' : 'Ничего не найдено'}
+                                        </h3>
                                         <p className="ck-grid__empty-text">
                                             {activeTab === 'favorites'
                                                 ? 'Добавляйте рецепты в избранное — они появятся здесь.'
-                                                : 'Рецептов с такими условиями нет или возможно была допущена ошибка при формировании списка фильтров.'}
+                                                : allRecommendationsHidden
+                                                    ? 'Нажмите «Вернуть скрытые», чтобы снова увидеть рецепты.'
+                                                    : 'Рецептов с такими условиями нет или возможно была допущена ошибка при формировании списка фильтров.'}
                                         </p>
                                     </div>
                                 ) : visibleRecipes.map((recipe) => (
@@ -1300,6 +1376,7 @@ export default function CookifyApp() {
                                             rating={getRating(recipe.id)}
                                             onToggleFavorite={handleToggleFavorite}
                                             onMarkCooked={handleMarkCooked}
+                                            onHideRecommendation={isRecommendations ? hideRecommendation : undefined}
                                         />
                                     </div>
                                 ))}

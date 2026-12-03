@@ -44,14 +44,6 @@ export function useDrafts(userId?: string) {
     }, [userId])
 
     useEffect(() => {
-        try {
-            localStorage.setItem(keyFor(userId), JSON.stringify(drafts))
-        } catch {
-            /* quota — игнорируем */
-        }
-    }, [drafts, userId])
-
-    useEffect(() => {
         const onStorage = (e: StorageEvent) => {
             if (e.key !== keyFor(userId) && e.key !== null) return
             setDrafts(readInitial(userId))
@@ -62,18 +54,23 @@ export function useDrafts(userId?: string) {
 
     /** Сохранить (создать или обновить по id). */
     const save = useCallback((draft: RecipeDraft) => {
-        setDrafts((prev) => {
-            const idx = prev.findIndex((d) => d.id === draft.id)
-            if (idx === -1) return [draft, ...prev]
-            const next = [...prev]
-            next[idx] = draft
-            return next
-        })
-    }, [])
+        const next = readInitial(userId)
+        const idx = next.findIndex((d) => d.id === draft.id)
+        if (idx === -1) next.unshift(draft)
+        else next[idx] = draft
+        localStorage.setItem(keyFor(userId), JSON.stringify(next))
+        setDrafts(next)
+    }, [userId])
 
     const remove = useCallback((id: string) => {
-        setDrafts((prev) => prev.filter((d) => d.id !== id))
-    }, [])
+        try {
+            const next = readInitial(userId).filter((d) => d.id !== id)
+            localStorage.setItem(keyFor(userId), JSON.stringify(next))
+            setDrafts(next)
+        } catch {
+            setDrafts((prev) => prev.filter((d) => d.id !== id))
+        }
+    }, [userId])
 
     const getById = useCallback(
         (id: string) => drafts.find((d) => d.id === id) ?? null,

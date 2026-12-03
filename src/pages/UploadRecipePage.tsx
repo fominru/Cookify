@@ -18,15 +18,26 @@ import type { Ingredient, Recipe, RecipeDraft, RecipeStep } from '@/types'
 import '@/styles/recipe.css'
 
 const MAX_DESC = 240
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 const newId = () =>
     (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
         ? crypto.randomUUID()
         : `draft-${Date.now()}`
 
 const emptyIngredient = (): Ingredient => ({ name: '', amount: '', unit: 'г' })
-const emptyStep = (): RecipeStep => ({ text: '', timerSeconds: 0 })
+type EditorStep = RecipeStep & { editorKey: number }
+type EditorDraft = Omit<RecipeDraft, 'steps'> & { steps: EditorStep[] }
+let nextStepKey = 0
 
-const emptyDraft = (): RecipeDraft => ({
+const editorStep = (step: RecipeStep = { text: '', timerSeconds: 0 }): EditorStep => ({
+    ...step, editorKey: ++nextStepKey,
+})
+const editorDraft = (draft: RecipeDraft): EditorDraft => ({ ...draft, steps: draft.steps.map(editorStep) })
+const recipeStep = ({ text, timerSeconds, tip, warning, image }: RecipeStep): RecipeStep =>
+    ({ text, timerSeconds, tip, warning, image })
+
+const emptyDraft = (): EditorDraft => ({
     id: newId(),
     title: '',
     description: '',
@@ -35,10 +46,90 @@ const emptyDraft = (): RecipeDraft => ({
     calories: '', protein: '', fat: '', carbs: '',
     ingredients: [emptyIngredient(), emptyIngredient(), emptyIngredient()],
     tags: [],
-    steps: [emptyStep(), emptyStep(), emptyStep()],
+    steps: [editorStep(), editorStep(), editorStep()],
     cookedStatus: 'new',
     updatedAt: new Date().toISOString(),
 })
+
+async function readRecipeImage(file: File): Promise<string> {
+    if (!IMAGE_TYPES.includes(file.type)) {
+        throw new Error('Выберите изображение в формате PNG, JPG, WEBP или GIF.')
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+        throw new Error('Изображение слишком большое (максимум 4 МБ).')
+    }
+    const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(new Error('Ошибка чтения файла.'))
+        reader.readAsDataURL(file)
+    })
+    const preview = new Image()
+    preview.src = url
+    try {
+        await preview.decode()
+    } catch {
+        throw new Error('Не удалось распознать изображение.')
+    }
+    return url
+}
+
+function StepImageField({ number, image, disabled, onChange, onReadingChange }: {
+    number: number
+    image?: string
+    disabled: boolean
+    onChange: (image?: string) => void
+    onReadingChange: (change: number) => void
+}) {
+    const picker = useRef<HTMLInputElement>(null)
+    const request = useRef(0)
+    const [error, setError] = useState<string | null>(null)
+
+    const selectImage = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (!file) return
+        const current = ++request.current
+        setError(null)
+        onReadingChange(1)
+        try {
+            const image = await readRecipeImage(file)
+            if (request.current === current) onChange(image)
+        } catch (error) {
+            if (request.current === current) {
+                setError(error instanceof Error ? error.message : 'Не удалось загрузить изображение.')
+            }
+        } finally {
+            onReadingChange(-1)
+        }
+    }
+
+    return (
+        <div className="ur__step-image">
+            {image && <img src={image} alt={`Фото шага ${number}`} className="ur__step-preview" />}
+            <input ref={picker} type="file" accept={IMAGE_TYPES.join(',')} hidden
+                onChange={selectImage} disabled={disabled} />
+            <div className="ur__step-image-actions">
+                <button type="button" className="ur__add" onClick={() => picker.current?.click()}
+                    aria-label={`${image ? 'Заменить' : 'Загрузить'} фото шага ${number}`} disabled={disabled}>
+                    <ImagePlus size={16} aria-hidden="true" /> {image ? 'Заменить фото' : 'Загрузить фото'}
+                </button>
+                {image && (
+                    <button type="button" className="ur__icon-btn" disabled={disabled}
+                        aria-label={`Удалить фото шага ${number}`} title="Удалить фото"
+                        onClick={() => {
+                            request.current++
+                            setError(null)
+                            onChange()
+                        }}>
+                        <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                )}
+            </div>
+            {error && <p className="ur__step-image-error" role="alert">{error}</p>}
+        </div>
+    )
+}
 
 /** Уникальность по связке title + набор ингредиентов + набор тегов (ТЗ). */
 function isUnique(d: RecipeDraft, recipes: Recipe[]): boolean {
@@ -69,20 +160,23 @@ export default function UploadRecipePage() {
         params.get('tab') === 'drafts' ? 'drafts' : 'new',
     )
     const editId = params.get('draft')
-    const [draft, setDraft] = useState<RecipeDraft>(() => {
+    const [draft, setDraft] = useState<EditorDraft>(() => {
         if (editId) {
             const d = getById(editId)
-            if (d) return d
+            if (d) return editorDraft(d)
         }
         return emptyDraft()
     })
     const [checkedTypos, setCheckedTypos] = useState(false)
     const [publishing, setPublishing] = useState(false)
+    const [readingStepImages, setReadingStepImages] = useState(0)
+    const [draftError, setDraftError] = useState<string | null>(null)
     const [publishError, setPublishError] = useState<string | null>(null)
     const publishingRequest = useRef(false)
     const legacyDraftIds = useRef(new Map<string, string>())
     const [exitOpen, setExitOpen] = useState(false)
     const fileRef = useRef<HTMLInputElement>(null)
+    const coverRequest = useRef(0)
 
     useEffect(() => {
         const prev = document.title
@@ -111,7 +205,7 @@ export default function UploadRecipePage() {
         }
     }, [exitOpen])
 
-    const patch = useCallback((p: Partial<RecipeDraft>) => {
+    const patch = useCallback((p: Partial<EditorDraft>) => {
         setDraft((d) => ({ ...d, ...p, updatedAt: new Date().toISOString() }))
     }, [])
 
@@ -153,48 +247,38 @@ export default function UploadRecipePage() {
         patch({ ingredients: draft.ingredients.filter((_, idx) => idx !== i) })
 
     /* ── steps ── */
-    const setStep = (i: number, p: Partial<RecipeStep>) => {
-        setDraft((d) => {
-            const next = [...d.steps]
-            next[i] = { ...next[i], ...p }
-            return { ...d, steps: next, updatedAt: new Date().toISOString() }
-        })
+    const setStep = (key: number, p: Partial<RecipeStep>) => {
+        setDraft((d) => ({
+            ...d,
+            steps: d.steps.map((step) => step.editorKey === key ? { ...step, ...p } : step),
+            updatedAt: new Date().toISOString(),
+        }))
     }
-    const addStep = () => patch({ steps: [...draft.steps, emptyStep()] })
-    const delStep = (i: number) =>
-        patch({ steps: draft.steps.filter((_, idx) => idx !== i) })
+    const addStep = () => patch({ steps: [...draft.steps, editorStep()] })
+    const delStep = (key: number) =>
+        patch({ steps: draft.steps.filter((step) => step.editorKey !== key) })
+    const onStepImageReading = useCallback((change: number) => {
+        setReadingStepImages((count) => count + change)
+    }, [])
 
     /* ── cover image ──
        Безопасность: разрешаем только растровые форматы (SVG исключаем —
        он может нести встроенные скрипты/внешние ссылки), ограничиваем
-       размер (защита от localStorage-quota и тяжёлых data:URL). На выходе
+       размер, чтобы ограничить вес data:URL. На выходе
        — только `data:image/<raster>;base64,...`. */
     const [coverError, setCoverError] = useState<string | null>(null)
-    const ALLOWED = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
-    const MAX_COVER_BYTES = 4 * 1024 * 1024 // 4 МБ
-    const loadCover = (f?: File) => {
+    const loadCover = async (f?: File) => {
         setCoverError(null)
         if (!f) return
-        if (!ALLOWED.includes(f.type)) {
-            setCoverError('Только PNG, JPG, WEBP или GIF (SVG не поддерживается).')
-            return
-        }
-        if (f.size > MAX_COVER_BYTES) {
-            setCoverError('Изображение слишком большое (максимум 4 МБ).')
-            return
-        }
-        const reader = new FileReader()
-        reader.onload = () => {
-            const url = String(reader.result)
-            // финальная проверка: это действительно растровый data:image
-            if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(url)) {
-                setCoverError('Не удалось распознать изображение.')
-                return
+        const current = ++coverRequest.current
+        try {
+            const image = await readRecipeImage(f)
+            if (coverRequest.current === current) patch({ image })
+        } catch (error) {
+            if (coverRequest.current === current) {
+                setCoverError(error instanceof Error ? error.message : 'Не удалось загрузить обложку.')
             }
-            patch({ image: url })
         }
-        reader.onerror = () => setCoverError('Ошибка чтения файла.')
-        reader.readAsDataURL(f)
     }
     const onCover = (event: ChangeEvent<HTMLInputElement>) => {
         loadCover(event.target.files?.[0])
@@ -218,17 +302,26 @@ export default function UploadRecipePage() {
         if (filledIng.length < 3) m.push('Минимум 3 ингредиента')
         const filledSteps = draft.steps.filter((s) => s.text.trim())
         if (filledSteps.length < 3) m.push('Минимум 3 шага')
+        draft.steps.forEach((step, index) => {
+            if (step.image && !step.text.trim()) m.push(`Описание шага ${index + 1} с фото`)
+        })
         return m
     }, [draft, tagValue])
 
     const unique = useMemo(() => isUnique(draft, recipes), [draft, recipes])
-    const canUpload = missing.length === 0 && checkedTypos && !publishing
+    const canUpload = missing.length === 0 && checkedTypos && !publishing && readingStepImages === 0
 
     /* ── actions ── */
     const handleSaveDraft = useCallback(() => {
-        save({ ...draft, updatedAt: new Date().toISOString() })
-        navigate('/')
-    }, [draft, save, navigate])
+        if (readingStepImages > 0) return
+        try {
+            save({ ...draft, steps: draft.steps.map(recipeStep), updatedAt: new Date().toISOString() })
+            navigate('/')
+        } catch {
+            setExitOpen(false)
+            setDraftError('Не удалось сохранить черновик в браузере. Попробуйте уменьшить размер фотографий.')
+        }
+    }, [draft, readingStepImages, save, navigate])
 
     const handleUpload = async () => {
         if (!canUpload || !user || publishingRequest.current) return
@@ -266,7 +359,7 @@ export default function UploadRecipePage() {
                 ),
                 filters,
                 ingredients: draft.ingredients.filter((ingredient) => ingredient.name.trim()),
-                steps: draft.steps.filter((step) => step.text.trim()),
+                steps: draft.steps.filter((step) => step.text.trim()).map(recipeStep),
             })
             remove(draft.id)
             reload()
@@ -342,7 +435,8 @@ export default function UploadRecipePage() {
                                                         type="button"
                                                         className="ur__draft-open"
                                                         onClick={() => {
-                                                            setDraft(d)
+                                                            setDraft(editorDraft(d))
+                                                            setDraftError(null)
                                                             setTab('new')
                                                         }}
                                                     >
@@ -592,15 +686,15 @@ export default function UploadRecipePage() {
                             <p className="ur__hint">Добавьте минимум 3 шага</p>
                             <ol className="ur__steps" role="list">
                                 {draft.steps.map((s, i) => (
-                                    <li key={i} className="ur__step">
+                                    <li key={s.editorKey} className="ur__step">
                                         <div className="ur__step-head">
                                             <h3 className="ur__step-num">Шаг {i + 1}</h3>
                                             <button
                                                 type="button"
                                                 className="ur__icon-btn"
-                                                onClick={() => delStep(i)}
+                                                onClick={() => delStep(s.editorKey)}
                                                 aria-label={`Удалить шаг ${i + 1}`}
-                                                disabled={draft.steps.length <= 1}
+                                                disabled={publishing || draft.steps.length <= 1}
                                             >
                                                 <Trash2 size={16} aria-hidden="true" />
                                             </button>
@@ -610,7 +704,7 @@ export default function UploadRecipePage() {
                                             rows={3}
                                             placeholder="Что делать на этом шаге? *"
                                             value={s.text}
-                                            onChange={(e) => setStep(i, { text: e.target.value })}
+                                            onChange={(e) => setStep(s.editorKey, { text: e.target.value })}
                                         />
                                         <div className="ur__step-extra">
                                             <label className="ur__field">
@@ -619,7 +713,7 @@ export default function UploadRecipePage() {
                                                     type="number" min={0}
                                                     className="ur__input"
                                                     value={s.timerSeconds ? s.timerSeconds / 60 : ''}
-                                                    onChange={(e) => setStep(i, { timerSeconds: (Number(e.target.value) || 0) * 60 })}
+                                                    onChange={(e) => setStep(s.editorKey, { timerSeconds: (Number(e.target.value) || 0) * 60 })}
                                                     placeholder="0"
                                                 />
                                             </label>
@@ -629,7 +723,7 @@ export default function UploadRecipePage() {
                                                     type="text"
                                                     className="ur__input"
                                                     value={s.tip ?? ''}
-                                                    onChange={(e) => setStep(i, { tip: e.target.value })}
+                                                    onChange={(e) => setStep(s.editorKey, { tip: e.target.value })}
                                                     placeholder="Совет / пояснение термина"
                                                 />
                                             </label>
@@ -639,11 +733,18 @@ export default function UploadRecipePage() {
                                                     type="text"
                                                     className="ur__input"
                                                     value={s.warning ?? ''}
-                                                    onChange={(e) => setStep(i, { warning: e.target.value })}
+                                                    onChange={(e) => setStep(s.editorKey, { warning: e.target.value })}
                                                     placeholder="Типичная ошибка на этом шаге"
                                                 />
                                             </label>
                                         </div>
+                                        <StepImageField
+                                            number={i + 1}
+                                            image={s.image}
+                                            disabled={publishing}
+                                            onChange={(image) => setStep(s.editorKey, { image })}
+                                            onReadingChange={onStepImageReading}
+                                        />
                                     </li>
                                 ))}
                             </ol>
@@ -692,12 +793,13 @@ export default function UploadRecipePage() {
                                 </label>
 
                                 {publishError && <p className="ur__cover-error" role="alert">{publishError}</p>}
+                                {draftError && <p className="ur__step-image-error" role="alert">{draftError}</p>}
                                 <div className="ur__actions">
                                     <button
                                         type="button"
                                         className="ur__btn ur__btn--ghost"
                                         onClick={handleSaveDraft}
-                                        disabled={publishing}
+                                        disabled={publishing || readingStepImages > 0}
                                     >
                                         Сохранить черновик
                                     </button>
@@ -737,7 +839,8 @@ export default function UploadRecipePage() {
                             <button
                                 type="button"
                                 className="ck-confirm__btn ck-confirm__btn--ghost"
-                                onClick={() => { handleSaveDraft() }}
+                                onClick={handleSaveDraft}
+                                disabled={publishing || readingStepImages > 0}
                                 data-autofocus
                             >
                                 Сохранить черновик

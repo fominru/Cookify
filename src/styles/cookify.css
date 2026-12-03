@@ -701,6 +701,17 @@
 
 .ck-clear-filters:hover { color: var(--ck-accent); }
 
+.ck-recommendations-hidden {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    color: var(--ck-muted-2);
+    font-size: 0.8125rem;
+}
+
+.ck-recommendations-hidden:has(button) { margin-bottom: 0.75rem; }
+
 /* ══════════════════════════════════════
    RECIPE GRID
    Карточки шире/ниже по Figma:
@@ -1265,9 +1276,38 @@
 /* ══════════════════════════════════════
    COOK BUTTON — на карточке (отметить как приготовленное)
    ══════════════════════════════════════ */
-.ck-card__cook-btn {
+.ck-card__actions {
     margin-top: 0.5rem;
-    align-self: stretch;
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+}
+
+.ck-card__hide {
+    display: grid;
+    place-items: center;
+    flex: 0 0 2.5rem;
+    min-height: 2.5rem;
+    border: 1.5px solid var(--ck-line-strong);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ck-muted-2);
+    cursor: pointer;
+}
+
+.ck-card__hide:hover {
+    background-color: var(--ck-surface-2);
+    color: var(--ck-ink);
+}
+
+.ck-card__hide:focus-visible,
+.ck-recommendations-hidden button:focus-visible {
+    outline: 2px solid var(--ck-accent);
+    outline-offset: 2px;
+}
+
+.ck-card__cook-btn {
+    flex: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;

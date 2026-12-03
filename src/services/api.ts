@@ -6,7 +6,7 @@ const catalogColumns = `
     id, author_id, title, description, image_url, cover_path, calories, protein, fat, carbs,
     cook_minutes, display_tags, filters, rating, rating_count, created_at,
     recipe_ingredients(position, name, amount, unit),
-    recipe_steps(position, instruction, timer_seconds, tip, warning, image_url)
+    recipe_steps(*)
 `
 
 interface RecipeRow {
@@ -39,6 +39,7 @@ interface RecipeRow {
         tip: string | null
         warning: string | null
         image_url: string | null
+        image_path?: string | null
     }[]
 }
 
@@ -71,7 +72,9 @@ function fromRow(row: RecipeRow): Recipe {
             timerSeconds: step.timer_seconds,
             tip: step.tip ?? undefined,
             warning: step.warning ?? undefined,
-            image: step.image_url ?? undefined,
+            image: step.image_path
+                ? database().storage.from(imageBucket).getPublicUrl(step.image_path).data.publicUrl
+                : step.image_url ?? undefined,
         })),
     }
 }
@@ -103,11 +106,35 @@ export async function createRecipe(id: string, userId: string, draft: RecipeInpu
     if (existing?.author_id === userId) return id
     if (existing) throw new Error('Этот идентификатор рецепта уже используется.')
 
-    const { image, ...payload } = draft
+    const { image, steps = [], ...recipe } = draft
+    if (steps.some((step) => step.image)) {
+        const { error } = await client.from('recipe_steps').select('image_path').limit(0)
+        if (error?.code === '42703') throw new Error('Для публикации фото шагов нужно обновить схему базы Cookify.')
+        if (error) throw new Error('Не удалось проверить поддержку фото шагов. Попробуйте ещё раз.')
+    }
     const storage = client.storage.from(imageBucket)
     const { error: coverError } = await storage.upload(`${userId}/${id}`, rasterImage(image), { upsert: true })
     if (coverError) throw new Error('Не удалось загрузить обложку. Проверьте размер файла и подключение.')
 
+    const uploadedImages = new Set<string>()
+    const publishedSteps = []
+    for (const [index, { image, ...step }] of steps.entries()) {
+        if (!image) {
+            publishedSteps.push(step)
+            continue
+        }
+        const photo = rasterImage(image)
+        const digest = await crypto.subtle.digest('SHA-256', await photo.arrayBuffer())
+        const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+        const imagePath = `${userId}/${id}/steps/${hash}`
+        if (!uploadedImages.has(imagePath)) {
+            const { error } = await storage.upload(imagePath, photo, { upsert: true })
+            if (error) throw new Error(`Не удалось загрузить фото шага ${index + 1}. Проверьте размер файла и подключение.`)
+            uploadedImages.add(imagePath)
+        }
+        publishedSteps.push({ ...step, imagePath })
+    }
+    const payload = { ...recipe, steps: publishedSteps }
     const { data, error } = await client.rpc('publish_recipe', { recipe_id: id, payload })
     if (error?.code === '23505') throw new Error('В каталоге уже есть рецепт с таким названием, ингредиентами и тегами.')
     if (error?.code.startsWith('22') || error?.code === '23514' || error?.code === '23502') {
