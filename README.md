@@ -1,6 +1,6 @@
 # Cookify
 
-React + TypeScript + Vite для интерфейса. Supabase Auth для входа и подтверждения почты. PostgreSQL хранит общий каталог, ингредиенты, шаги и избранное по аккаунтам. Обложки новых рецептов и аватары загружаются в Supabase Storage.
+Next.js App Router, React и TypeScript. Публичный каталог и страницы рецептов рендерятся на сервере. Supabase Auth отвечает за аккаунты, PostgreSQL хранит рецепты и избранное, а Supabase Storage хранит изображения. Админка работает на Refine.
 
 ## Опубликованная версия команды
 
@@ -11,13 +11,13 @@ React + TypeScript + Vite для интерфейса. Supabase Auth для вх
 Для подключения копии из архива создайте `.env.local` в папке с `package.json`:
 
 ```dotenv
-VITE_SUPABASE_URL=https://sndefntxsbwilhkasrfv.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_MjdCflE6khj5aL1SuSWGYg_VE15TdaG
+NEXT_PUBLIC_SUPABASE_URL=https://sndefntxsbwilhkasrfv.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_MjdCflE6khj5aL1SuSWGYg_VE15TdaG
 ```
 
 Это публичные параметры фронтенда, права доступа ограничивает RLS в БД. Затем выполните `npm ci` и `npm run dev`. Копии команды будут работать с общим каталогом и аккаунтами.
 
-На 20 ноября 2026 Gmail SMTP подключён от имени `cookify.project@gmail.com`. Проверены доставка письма на тестовый адрес командной почты, подтверждение email и вход по паролю. Письмо содержит 8-значный код, форма регистрации и локальная конфигурация Supabase используют ту же длину. Пароль приложения Google хранится только в настройках SMTP Supabase; добавлять его в исходники, архив или переменные Vite не нужно.
+На 20 ноября 2026 Gmail SMTP подключён от имени `cookify.project@gmail.com`. Проверены доставка письма на тестовый адрес командной почты, подтверждение email и вход по паролю. Письмо содержит 8-значный код, форма регистрации и локальная конфигурация Supabase используют ту же длину. Пароль приложения Google хранится только в настройках SMTP Supabase.
 
 ## Подготовить общий Supabase для команды
 
@@ -42,9 +42,12 @@ npm ci
 Откройте `.env.local` и подставьте значения из Supabase:
 
 ```dotenv
-VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+NEXT_PUBLIC_SITE_URL=https://cookify-project.netlify.app
 ```
+
+Существующий `.env` с `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` тоже работает. При наличии обеих версий приоритет у `NEXT_PUBLIC_*`. Для канонических ссылок и карты сайта укажите публичный адрес в `NEXT_PUBLIC_SITE_URL`.
 
 ```bash
 npm run dev
@@ -66,13 +69,11 @@ on conflict (user_id) do nothing;
 
 ## Выложить на Netlify
 
-**Из архива через Netlify Drop.** Заполните `.env.local` данными облачного Supabase и выполните `npm ci` и `npm run build`. Загрузите получившуюся папку `dist` в [Netlify Drop](https://app.netlify.com/drop). При необходимости нажмите **Publish**, чтобы открыть доступ по публичной ссылке. После публикации внесите адрес сайта в **Authentication → URL Configuration** в Supabase.
+Подключите репозиторий в Netlify и задайте `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` и `NEXT_PUBLIC_SITE_URL` в **Project configuration → Environment variables**. `netlify.toml` задаёт Node.js 22, команду `npm run build` и папку `.next`. Адаптер Next.js создаёт серверные функции для публичных страниц и карты сайта. После смены переменных запустите новую сборку. В Supabase добавьте публичный адрес и URL страницы восстановления пароля в **Authentication → URL Configuration**.
 
-**Автодеплой из Git.** Поместите файлы проекта в корень репозитория и подключите его в Netlify. В **Project configuration → Environment variables** добавьте `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` и запустите деплой. На Free подойдёт область по умолчанию, а на Pro переменные можно ограничить областью **Builds**. `netlify.toml` задаёт Node.js 22, `npm run build` и папку публикации `dist`. Если проект находится в подпапке, укажите её как **Base directory**.
+[Next.js на Netlify](https://docs.netlify.com/build/frameworks/framework-setup-guides/nextjs/overview/) · [Переменные окружения](https://docs.netlify.com/build/environment-variables/overview/#scopes)
 
-Vite считывает переменные при сборке. После изменения URL или ключа пересоберите сайт. Правило из `public/_redirects` автоматически попадёт в `dist`, поэтому прямые ссылки на рецепты, вход и профиль работают после обновления страницы.
-
-[Netlify Drop](https://docs.netlify.com/start/quickstarts/netlify-drop-quickstart/) · [Vite на Netlify](https://docs.netlify.com/build/frameworks/framework-setup-guides/vite/) · [Переменные окружения](https://docs.netlify.com/build/environment-variables/overview/#scopes)
+Публичные страницы имеют канонические ссылки и метаданные для предпросмотра. `/sitemap.xml` перечисляет доступные рецепты, а `/robots.txt` указывает адрес карты. Разметка Recipe добавляется на страницы с изображением и сохранёнными инструкциями. Страницы аккаунта, админки и режима готовки помечены `noindex`.
 
 ## Проверить после запуска
 

@@ -1,5 +1,7 @@
+'use client'
+
 import { memo, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import Link from 'next/link'
 import { UtensilsCrossed } from 'lucide-react'
 import { useAuth } from '@/components/contexts/AuthContext'
 import '@/styles/header.css'
@@ -21,7 +23,7 @@ const Header = memo(function Header() {
         <header className="header" role="banner">
             <div className="header__inner">
                 <Link
-                    to="/"
+                    href="/"
                     className="header__logo"
                     aria-label="Cookify — Главная"
                 >
@@ -34,7 +36,7 @@ const Header = memo(function Header() {
                 <div className="header__right">
                     {isAuthenticated && user ? (
                         <Link
-                            to="/profile"
+                            href="/profile"
                             className="header__user"
                             aria-label="Открыть профиль"
                         >
@@ -60,11 +62,11 @@ const Header = memo(function Header() {
                         </Link>
                     ) : (
                         <div className="header__auth-links">
-                            <Link to="/login" className="header__auth-link">
+                            <Link href="/login" className="header__auth-link">
                                 Вход
                             </Link>
                             <Link
-                                to="/register"
+                                href="/register"
                                 className="header__auth-link header__auth-link--primary"
                             >
                                 Регистрация

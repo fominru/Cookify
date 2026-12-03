@@ -1,35 +1,28 @@
+'use client'
+
 import {
     useState,
     useCallback,
     useEffect,
     type FormEvent,
 } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AuthCard, PasswordField } from '@/components/auth/AuthComponents'
 import { useAuth } from '@/components/contexts/AuthContext'
-import { validators, AuthError, authDestination } from '@/services/auth'
+import { validators, AuthError, authDestination, recoveryEmailKey } from '@/services/auth'
 import '@/styles/auth.css'
 
-export default function LoginPage() {
+export default function LoginPage({ destination }: { destination?: string }) {
     const { login, isAuthenticated } = useAuth()
-    const navigate = useNavigate()
-    const [searchParams] = useSearchParams()
-    const next = authDestination(searchParams.get('next'))
+    const { replace } = useRouter()
+    const next = authDestination(destination ?? null)
 
     // SEO / UX: при уже залогиненном юзере сразу уводим с /login.
     // Редирект в useEffect — чтобы не ругаться "setState during render".
     useEffect(() => {
-        if (isAuthenticated) navigate(next, { replace: true })
-    }, [isAuthenticated, navigate, next])
-
-    // Установка title страницы — простой inline-SEO без react-helmet.
-    useEffect(() => {
-        const prev = document.title
-        document.title = 'Вход — Cookify'
-        return () => {
-            document.title = prev
-        }
-    }, [])
+        if (isAuthenticated) replace(next)
+    }, [isAuthenticated, replace, next])
 
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
@@ -54,7 +47,7 @@ export default function LoginPage() {
             setSubmitting(true)
             try {
                 await login(email, password)
-                navigate(next, { replace: true })
+                replace(next)
             } catch (err) {
                 if (err instanceof AuthError) {
                     if (err.field === 'email') setEmailErr(err.message)
@@ -68,7 +61,7 @@ export default function LoginPage() {
                 setSubmitting(false)
             }
         },
-        [email, password, login, navigate, next],
+        [email, password, login, replace, next],
     )
 
     return (
@@ -86,7 +79,7 @@ export default function LoginPage() {
                 <p className="auth-footer-text">
                     Ещё не зарегистрированы?{' '}
                     <Link
-                        to={`/register${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}
+                        href={`/register${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}
                         className="auth-link auth-link--bold"
                     >
                         Зарегистрироваться
@@ -129,7 +122,11 @@ export default function LoginPage() {
                 />
 
                 <div className="auth-row-end">
-                    <Link to="/forgot-password" state={{ email }} className="auth-link auth-link--muted">
+                    <Link href="/forgot-password" className="auth-link auth-link--muted" onClick={() => {
+                        try {
+                            sessionStorage.setItem(recoveryEmailKey, email)
+                        } catch { /* The recovery form can still be completed manually. */ }
+                    }}>
                         Забыли пароль?
                     </Link>
                 </div>

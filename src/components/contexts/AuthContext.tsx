@@ -4,6 +4,7 @@ import {
 } from 'react'
 import { AuthError, authApi, toUser } from '@/services/auth'
 import { supabase } from '@/services/supabase'
+import { useHydrated } from '../hooks/useHydrated'
 import type { User } from '@/types'
 
 interface AuthContextValue {
@@ -23,7 +24,8 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null)
-    const [isReady, setIsReady] = useState(!supabase)
+    const [isReady, setIsReady] = useState(false)
+    const hydrated = useHydrated()
 
     useEffect(() => {
         if (!supabase) return
@@ -47,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const value = useMemo(() => ({
         user,
         isAuthenticated: Boolean(user),
-        isReady,
+        isReady: isReady || (hydrated && !supabase),
         login: authApi.login,
         logout: authApi.logout,
         register: authApi.register,
@@ -55,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         verifyCode: authApi.verifyCode,
         updateProfile,
         changePassword,
-    }), [user, isReady, updateProfile, changePassword])
+    }), [user, isReady, hydrated, updateProfile, changePassword])
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

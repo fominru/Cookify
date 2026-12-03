@@ -1,9 +1,12 @@
+'use client'
+
 import {
     useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect, memo,
     type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
     Search, Heart, Star, ChevronDown, ChevronUp, ArrowUp,
     SlidersHorizontal, ArrowUpDown, ArrowRight, Check, X, Trash2, Plus,
@@ -16,6 +19,8 @@ import { useCooked } from './hooks/useCooked'
 import { useRatings } from './hooks/useRatings'
 import { useFilteredRecipes } from './hooks/useFilteredRecipes'
 import { useAuth } from './contexts/AuthContext'
+import { useHydrated } from './hooks/useHydrated'
+import { recipePath } from '@/services/site'
 import {
     filterGroups as FILTER_GROUPS,
     sortOptions as SORT_OPTIONS,
@@ -29,8 +34,10 @@ const TABS: { id: TabId; label: string }[] = [
     { id: 'favorites', label: 'Избранное' },
     { id: 'cooked', label: 'Приготовлено' },
 ]
+const emptyHiddenRecommendations = new Set<string>()
 
 function readHiddenRecommendations(key: string): Set<string> {
+    if (typeof window === 'undefined') return new Set()
     try {
         const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
         if (Array.isArray(saved)) {
@@ -155,28 +162,14 @@ const RecipeCard = memo(function RecipeCard({
     showCookButton = true,
 }: RecipeCardProps) {
     const [imgErr, setImgErr] = useState(false)
-    const navigate = useNavigate()
-
-    // Клик по карточке → Полная карточка рецепта (ТЗ). Внутренние
-    // кнопки (избранное/ингредиенты/приготовлено) делают stopPropagation,
-    // поэтому сюда не доходят. Доступно с клавиатуры (Enter/Space).
-    const openRecipe = () => navigate(`/recipe/${recipe.id}`)
-    const onCardKey = (e: ReactKeyboardEvent<HTMLElement>) => {
-        if (e.target !== e.currentTarget) return
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            openRecipe()
-        }
-    }
+    const { push } = useRouter()
+    const href = recipePath(recipe.id)
 
     return (
         <article
             className="ck-card ck-card--clickable"
             aria-labelledby={`recipe-${recipe.id}-title`}
-            role="link"
-            tabIndex={0}
-            onClick={openRecipe}
-            onKeyDown={onCardKey}
+            onClick={() => push(href)}
         >
             <div className="ck-card__media">
                 {!imgErr ? (
@@ -235,7 +228,7 @@ const RecipeCard = memo(function RecipeCard({
 
             <div className="ck-card__body">
                 <h3 id={`recipe-${recipe.id}-title`} className="ck-card__title">
-                    {recipe.title}
+                    <Link href={href} prefetch={false} onClick={(event) => event.stopPropagation()}>{recipe.title}</Link>
                 </h3>
                 <p className="ck-card__desc">{recipe.description}</p>
                 <div className="ck-card__footer">
@@ -945,15 +938,17 @@ const IngredientsModal = memo(function IngredientsModal({
 /* ═══════════════════════════════════════════
    CookifyApp — главный компонент
    ═══════════════════════════════════════════ */
-export default function CookifyApp() {
+export default function CookifyApp({ initialTab = 'recommendations' }: { initialTab?: TabId }) {
     const { user } = useAuth()
-    const navigate = useNavigate()
-    const [activeTab, setActiveTab] = useState<TabId>('recommendations')
+    const { push: navigate } = useRouter()
+    const hydrated = useHydrated()
+    const [activeTab, setActiveTab] = useState<TabId>(initialTab)
     const hiddenRecommendationsKey = `cookify:hidden-recommendations:${user?.id ?? 'guest'}`
     // FavoritesProvider remounts the home page when the active account changes.
-    const [hiddenRecommendationIds, setHiddenRecommendationIds] = useState(
+    const [savedHiddenRecipes, setHiddenRecommendationIds] = useState(
         () => readHiddenRecommendations(hiddenRecommendationsKey),
     )
+    const hiddenRecommendationIds = hydrated ? savedHiddenRecipes : emptyHiddenRecommendations
     /** Поиск рецептов — единственный (поиск по сайту в Header убран). */
     const [recipeSearch, setRecipeSearch] = useState('')
     const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -985,15 +980,15 @@ export default function CookifyApp() {
 
     useEffect(() => {
         try {
-            if (hiddenRecommendationIds.size > 0) {
-                localStorage.setItem(hiddenRecommendationsKey, JSON.stringify([...hiddenRecommendationIds]))
+            if (savedHiddenRecipes.size > 0) {
+                localStorage.setItem(hiddenRecommendationsKey, JSON.stringify([...savedHiddenRecipes]))
             } else {
                 localStorage.removeItem(hiddenRecommendationsKey)
             }
         } catch {
             // Keep the hidden recipes in memory for this visit.
         }
-    }, [hiddenRecommendationIds, hiddenRecommendationsKey])
+    }, [savedHiddenRecipes, hiddenRecommendationsKey])
 
     const hideRecommendation = useCallback((id: string) => {
         setHiddenRecommendationIds((current) => new Set(current).add(id))

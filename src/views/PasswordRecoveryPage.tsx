@@ -1,24 +1,28 @@
+'use client'
+
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AuthCard, PasswordField } from '@/components/auth/AuthComponents'
-import { AuthError, authApi, validators } from '@/services/auth'
+import { AuthError, authApi, recoveryEmailKey, validators } from '@/services/auth'
 import { hasPasswordRecoverySession, resetPasswordPath } from '@/services/supabase'
 import '@/styles/auth.css'
 
-const loginLink = <Link to="/login" className="auth-link auth-link--bold">Вернуться ко входу</Link>
+const loginLink = <Link href="/login" className="auth-link auth-link--bold">Вернуться ко входу</Link>
 
 export function ForgotPasswordPage() {
-    const { state } = useLocation()
-    const [email, setEmail] = useState(typeof state?.email === 'string' ? state.email : '')
+    const [email, setEmail] = useState('')
     const [emailError, setEmailError] = useState<string | null>(null)
     const [requestError, setRequestError] = useState<string | null>(null)
     const [submitting, setSubmitting] = useState(false)
     const [sent, setSent] = useState(false)
 
     useEffect(() => {
-        const previous = document.title
-        document.title = 'Восстановление пароля — Cookify'
-        return () => { document.title = previous }
+        try {
+            const saved = sessionStorage.getItem(recoveryEmailKey)
+            if (saved) setEmail(saved)
+            sessionStorage.removeItem(recoveryEmailKey)
+        } catch { /* The recovery form can still be completed manually. */ }
     }, [])
 
     async function requestLink(event: FormEvent) {
@@ -86,7 +90,7 @@ export function ForgotPasswordPage() {
 }
 
 export function ResetPasswordPage() {
-    const navigate = useNavigate()
+    const { replace } = useRouter()
     const [stage, setStage] = useState<'checking' | 'invalid' | 'ready' | 'done'>('checking')
     const [password, setPassword] = useState('')
     const [confirmation, setConfirmation] = useState('')
@@ -96,23 +100,17 @@ export function ResetPasswordPage() {
     const [submitting, setSubmitting] = useState(false)
 
     useEffect(() => {
-        const previous = document.title
-        document.title = 'Новый пароль — Cookify'
-        return () => { document.title = previous }
-    }, [])
-
-    useEffect(() => {
         let active = true
         const showStage = (valid: boolean) => {
             if (!active) return
             setStage(valid ? 'ready' : 'invalid')
             if (window.location.hash || window.location.search) {
-                navigate(resetPasswordPath, { replace: true })
+                replace(resetPasswordPath)
             }
         }
         void hasPasswordRecoverySession().then(showStage, () => showStage(false))
         return () => { active = false }
-    }, [navigate])
+    }, [replace])
 
     async function savePassword(event: FormEvent) {
         event.preventDefault()
@@ -144,14 +142,14 @@ export function ResetPasswordPage() {
     if (stage === 'invalid') {
         return (
             <AuthCard title="Ссылка недействительна" footer={loginLink}>
-                <Link to="/forgot-password" className="auth-link auth-link--bold">Запросить новую ссылку</Link>
+                <Link href="/forgot-password" className="auth-link auth-link--bold">Запросить новую ссылку</Link>
             </AuthCard>
         )
     }
     if (stage === 'done') {
         return (
             <AuthCard title="Пароль обновлён">
-                <Link to="/" className="auth-link auth-link--bold">Перейти на главную</Link>
+                <Link href="/" className="auth-link auth-link--bold">Перейти на главную</Link>
             </AuthCard>
         )
     }

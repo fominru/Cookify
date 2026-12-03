@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+'use client'
+
+import { useState, type FormEvent, type ReactNode } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Refine, useTable, useUpdate, type CrudFilters, type HttpError } from '@refinedev/core'
 import { BookOpen, ChevronLeft, ChevronRight, Search, Users } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/components/contexts/AuthContext'
-import { useRecipes } from '@/components/contexts/RecipesContext'
 import { useAdminAccess } from '@/components/hooks/useAdminAccess'
 import { adminRecipes, adminUsers, createAdminDataProvider, type AdminRecipe, type AdminUser } from '@/services/admin'
 import '@/styles/admin.css'
@@ -16,29 +18,23 @@ const tableOptions = {
     syncWithLocation: false,
 }
 
-export default function AdminPage() {
+export default function AdminPage({ section }: { section: 'recipes' | 'users' }) {
     const { user } = useAuth()
     const { access, retry } = useAdminAccess(user?.id)
-
-    useEffect(() => {
-        const previous = document.title
-        document.title = 'Админка Cookify'
-        return () => { document.title = previous }
-    }, [])
 
     return (
         <>
             <Header />
             <main className="admin-shell">
                 <h1>Админка Cookify</h1>
-                {access === 'granted' ? <AdminWorkspace /> : (
+                {access === 'granted' ? <AdminWorkspace section={section} /> : (
                     <section className="admin-panel admin-message">
                         {access === 'checking' && <p role="status">Проверяем права доступа…</p>}
                         {access === 'denied' && (
                             <>
                                 <h2>Доступ ограничен</h2>
                                 <p>Этот раздел доступен администраторам Cookify.</p>
-                                <Link to="/profile" className="admin-button">К профилю</Link>
+                                <Link href="/profile" className="admin-button">К профилю</Link>
                             </>
                         )}
                         {access === 'setup-required' && (
@@ -57,7 +53,7 @@ export default function AdminPage() {
     )
 }
 
-function AdminWorkspace() {
+function AdminWorkspace({ section }: { section: 'recipes' | 'users' }) {
     const [provider] = useState(createAdminDataProvider)
 
     return (
@@ -70,14 +66,14 @@ function AdminWorkspace() {
             options={{ disableTelemetry: true }}
         >
             <nav className="admin-nav" aria-label="Разделы админки">
-                <NavLink to="/admin" end><BookOpen size={18} aria-hidden="true" /> Рецепты</NavLink>
-                <NavLink to="/admin/users"><Users size={18} aria-hidden="true" /> Пользователи</NavLink>
+                <Link href="/admin" aria-current={section === 'recipes' ? 'page' : undefined}>
+                    <BookOpen size={18} aria-hidden="true" /> Рецепты
+                </Link>
+                <Link href="/admin/users" aria-current={section === 'users' ? 'page' : undefined}>
+                    <Users size={18} aria-hidden="true" /> Пользователи
+                </Link>
             </nav>
-            <Routes>
-                <Route index element={<RecipeModeration />} />
-                <Route path="users" element={<UserDirectory />} />
-                <Route path="*" element={<Navigate to="/admin" replace />} />
-            </Routes>
+            {section === 'recipes' ? <RecipeModeration /> : <UserDirectory />}
         </Refine>
     )
 }
@@ -146,7 +142,7 @@ function TableState({ loading, error, empty, retry }: {
 }
 
 function RecipeModeration() {
-    const { reload } = useRecipes()
+    const { refresh } = useRouter()
     const [term, setTerm] = useState('')
     const [status, setStatus] = useState('all')
     const [notice, setNotice] = useState('')
@@ -182,7 +178,7 @@ function RecipeModeration() {
                 if (status !== 'all' && records.length === 1 && currentPage > 1) {
                     setCurrentPage((page) => page === currentPage ? page - 1 : page)
                 }
-                reload()
+                refresh()
                 setNotice(recipe.is_published ? `«${recipe.title}» снят с публикации.` : `«${recipe.title}» опубликован.`)
             },
             onError: (error) => setActionError(error.message),
@@ -216,7 +212,7 @@ function RecipeModeration() {
                                 <tr key={recipe.id}>
                                     <th scope="row">
                                         {recipe.is_published
-                                            ? <Link to={`/recipe/${encodeURIComponent(recipe.id)}`}>{recipe.title}</Link>
+                                            ? <Link href={`/recipe/${encodeURIComponent(recipe.id)}`}>{recipe.title}</Link>
                                             : recipe.title}
                                     </th>
                                     <td>{recipe.author_id ? 'Пользователь' : 'Каталог Cookify'}</td>

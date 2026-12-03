@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useHydrated } from './useHydrated'
 
 const baseKey = 'cookify:exclusions'
+const emptyExclusions: string[] = []
 const keyFor = (userId?: string) => (userId ? `${baseKey}:${userId}` : baseKey)
 
 const readInitial = (userId?: string): string[] => {
+    if (typeof window === 'undefined') return []
     try {
         const raw = localStorage.getItem(keyFor(userId))
         if (!raw) return []
@@ -23,6 +26,7 @@ const readInitial = (userId?: string): string[] => {
  * Если userId не передан — используется глобальный ключ (для гостей).
  */
 export function useExclusions(userId?: string) {
+    const hydrated = useHydrated()
     const [exclusions, setExclusions] = useState<string[]>(() =>
         readInitial(userId),
     )
@@ -57,5 +61,5 @@ export function useExclusions(userId?: string) {
         setExclusions([...new Set(items)])
     }, [])
 
-    return { exclusions, add, remove, replace }
+    return { exclusions: hydrated ? exclusions : emptyExclusions, add, remove, replace }
 }

@@ -1,17 +1,19 @@
+'use client'
+
 import {
     useEffect, useMemo, useState, useRef, useCallback, memo,
 } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useRouter } from 'next/navigation'
 import {
     ArrowLeft, Play, Pause, Check, ChevronUp, ChevronDown, Lightbulb,
     AlertTriangle,
 } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useAuth } from '@/components/contexts/AuthContext'
-import { useRecipes } from '@/components/contexts/RecipesContext'
+import { recipePath } from '@/services/site'
 import { useCooked } from '@/components/hooks/useCooked'
 import { getRecipeSteps } from '@/data/recipeSteps'
-import type { RecipeStep } from '@/types'
+import type { Recipe, RecipeStep } from '@/types'
 import '@/styles/recipe.css'
 
 const fmt = (s: number) => {
@@ -238,29 +240,16 @@ const StepCard = memo(function StepCard({
 /* ═══════════════════════════════════════════
    CookingModePage
    ═══════════════════════════════════════════ */
-export default function CookingModePage() {
-    const { id = '' } = useParams()
-    const navigate = useNavigate()
+export default function CookingModePage({ recipe }: { recipe: Recipe }) {
+    const { push: navigate } = useRouter()
     const { user } = useAuth()
     const { add: addCooked } = useCooked(user?.id)
 
-    const { recipes, loading, error, reload } = useRecipes()
-    const recipe = recipes.find((r) => r.id === id)
-    const steps = useMemo(() => (recipe ? getRecipeSteps(recipe) : []), [recipe])
+    const steps = useMemo(() => getRecipeSteps(recipe), [recipe])
     const [activeIndex, setActiveIndex] = useState(0)
     const stepRefs = useRef<(HTMLDivElement | null)[]>([])
 
-    useEffect(() => {
-        const prev = document.title
-        document.title = recipe
-            ? `Готовим: ${recipe.title} — Cookify`
-            : 'Режим готовки — Cookify'
-        window.scrollTo(0, 0)
-        return () => { document.title = prev }
-    }, [recipe])
-
     const handleNext = useCallback(() => {
-        if (!recipe) return
         if (activeIndex >= steps.length - 1) {
             // последний шаг → «Приготовлено» + на таб Приготовлено
             addCooked(recipe.id)
@@ -277,23 +266,6 @@ export default function CookingModePage() {
         })
     }, [recipe, activeIndex, steps.length, addCooked, navigate])
 
-    if (!recipe) {
-        return (
-            <>
-                <Header />
-                <main className="rp" role="main">
-                    <div className="rp__container rp__notfound">
-                        <h1>{loading ? 'Загружаем рецепт…' : error ?? 'Рецепт не найден'}</h1>
-                        {error && <button type="button" className="rp__cta" onClick={reload}>Повторить</button>}
-                        <button className="rp__cta" onClick={() => navigate('/')}>
-                            На главную
-                        </button>
-                    </div>
-                </main>
-            </>
-        )
-    }
-
     return (
         <>
             <Header />
@@ -302,7 +274,7 @@ export default function CookingModePage() {
                     <button
                         type="button"
                         className="cm__exit"
-                        onClick={() => navigate(`/recipe/${recipe.id}`)}
+                        onClick={() => navigate(recipePath(recipe.id))}
                         aria-label="Выход из режима готовки"
                     >
                         <ArrowLeft size={18} aria-hidden="true" />

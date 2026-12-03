@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRecipes } from '../contexts/RecipesContext'
+import { useHydrated } from './useHydrated'
 
 /**
  * KEY хранит **только пользовательские** оценки, накопленные в localStorage:
@@ -14,6 +15,7 @@ const KEY = 'cookify:ratings'
 type UserRatingsMap = Record<string, number[]>
 
 const readInitial = (): UserRatingsMap => {
+    if (typeof window === 'undefined') return {}
     try {
         const raw = localStorage.getItem(KEY)
         if (!raw) return {}
@@ -51,6 +53,7 @@ interface RatingSnapshot {
  *   withdraw(id, value) — убрать оценку (если пользователь снял её)
  */
 export function useRatings() {
+    const hydrated = useHydrated()
     const { recipes } = useRecipes()
     const [user, setUser] = useState<UserRatingsMap>(readInitial)
 
@@ -76,7 +79,7 @@ export function useRatings() {
     const ratings = useMemo<Record<string, RatingSnapshot>>(() => {
         const out: Record<string, RatingSnapshot> = {}
         for (const r of recipes) {
-            const userArr = user[r.id] ?? []
+            const userArr = (hydrated && user[r.id]) || []
             const userSum = userArr.reduce((a, b) => a + b, 0)
             const userCount = userArr.length
             const seedSum = r.rating * r.ratingCount
@@ -88,7 +91,7 @@ export function useRatings() {
             out[r.id] = { average, count: totalCount }
         }
         return out
-    }, [recipes, user])
+    }, [recipes, user, hydrated])
 
     const getRating = useCallback(
         (id: string): RatingSnapshot =>

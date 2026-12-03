@@ -1,6 +1,8 @@
-import { Navigate, useLocation } from 'react-router-dom'
+'use client'
+
+import { useEffect, type ReactNode } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/components/contexts/AuthContext'
-import type { ReactNode } from 'react'
 
 /**
  * Гейт для приватных роутов.
@@ -10,13 +12,15 @@ import type { ReactNode } from 'react'
  */
 export default function ProtectedRoute({ children }: { children: ReactNode }) {
     const { isAuthenticated, isReady } = useAuth()
-    const location = useLocation()
+    const pathname = usePathname()
+    const { replace } = useRouter()
 
-    if (!isReady) return null
+    useEffect(() => {
+        if (isReady && !isAuthenticated) {
+            const next = encodeURIComponent(pathname + window.location.search)
+            replace(`/login?next=${next}`)
+        }
+    }, [isAuthenticated, isReady, pathname, replace])
 
-    if (!isAuthenticated) {
-        const next = encodeURIComponent(location.pathname + location.search)
-        return <Navigate to={`/login?next=${next}`} replace />
-    }
-    return <>{children}</>
+    return isReady && isAuthenticated ? <>{children}</> : null
 }

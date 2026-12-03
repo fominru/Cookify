@@ -3,6 +3,7 @@ import type { User } from '@/types'
 import { database, finishPasswordRecovery, hasPasswordRecoverySession, rasterImage, resetPasswordPath } from './supabase'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const recoveryEmailKey = 'cookify:recovery-email'
 
 type AuthErrorField = 'general' | 'email' | 'password' | 'code' | 'username'
 
@@ -135,7 +136,16 @@ export const authApi = {
 }
 
 export function authDestination(value: string | null) {
-    return value?.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : '/'
+    if (!value?.startsWith('/') || value.includes('\\')) return '/'
+    try {
+        const base = 'https://cookify.invalid'
+        const destination = new URL(value, base)
+        return destination.origin === base && !destination.pathname.startsWith('//')
+            ? destination.pathname + destination.search + destination.hash
+            : '/'
+    } catch {
+        return '/'
+    }
 }
 
 export const validators = {

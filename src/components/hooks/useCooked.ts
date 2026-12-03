@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useHydrated } from './useHydrated'
 
 const baseKey = 'cookify:cooked'
 const keyFor = (userId?: string) => (userId ? `${baseKey}:${userId}` : baseKey)
@@ -9,8 +10,10 @@ const keyFor = (userId?: string) => (userId ? `${baseKey}:${userId}` : baseKey)
  * добавить блюдо в «Приготовлено» без оценки и поставить позже.
  */
 export type CookedMap = Record<string, number | null>
+const emptyCooked: CookedMap = {}
 
 const readInitial = (userId?: string): CookedMap => {
+    if (typeof window === 'undefined') return {}
     try {
         const raw = localStorage.getItem(keyFor(userId))
         if (!raw) return {}
@@ -37,6 +40,7 @@ const readInitial = (userId?: string): CookedMap => {
  * это всё равно стабилизирует).
  */
 export function useCooked(userId?: string) {
+    const hydrated = useHydrated()
     const [cooked, setCooked] = useState<CookedMap>(() => readInitial(userId))
 
     // при смене юзера перечитываем стораж
@@ -84,11 +88,12 @@ export function useCooked(userId?: string) {
         })
     }, [])
 
-    const has = useCallback((id: string) => id in cooked, [cooked])
+    const visibleCooked = hydrated ? cooked : emptyCooked
+    const has = useCallback((id: string) => id in visibleCooked, [visibleCooked])
     const ratingOf = useCallback(
-        (id: string): number | null => cooked[id] ?? null,
-        [cooked],
+        (id: string): number | null => visibleCooked[id] ?? null,
+        [visibleCooked],
     )
 
-    return { cooked, add, remove, rate, unrate, has, ratingOf }
+    return { cooked: visibleCooked, add, remove, rate, unrate, has, ratingOf }
 }

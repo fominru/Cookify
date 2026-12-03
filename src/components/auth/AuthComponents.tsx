@@ -1,3 +1,5 @@
+'use client'
+
 import {
     memo,
     useState,
@@ -9,7 +11,7 @@ import {
     type KeyboardEvent,
     type ClipboardEvent,
 } from 'react'
-import { Link } from 'react-router-dom'
+import Link from 'next/link'
 import { UtensilsCrossed, Eye, EyeOff } from 'lucide-react'
 
 /* ═══════════════════════════════════════════════════════════
@@ -36,7 +38,7 @@ export const AuthCard = memo(function AuthCard({
         <div className="auth-page">
             <main className="auth-card" role="main">
                 <Link
-                    to="/"
+                    href="/"
                     className="auth-card__logo"
                     aria-label="На главную Cookify"
                 >

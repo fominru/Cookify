@@ -1,15 +1,17 @@
-import { useEffect, useState, useCallback } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+'use client'
+
+import { useState, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { ArrowLeft, Heart, Star, Minus, Plus, ArrowRight } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { useFavorites } from '@/components/contexts/FavoritesContext'
 import { useCooked } from '@/components/hooks/useCooked'
 import { useRatings } from '@/components/hooks/useRatings'
 import { useAuth } from '@/components/contexts/AuthContext'
-import { useRecipes } from '@/components/contexts/RecipesContext'
 import { filterGroups } from '@/data/recipes'
 import { getRecipeSteps } from '@/data/recipeSteps'
-import type { FilterGroupId } from '@/types'
+import type { FilterGroupId, Recipe } from '@/types'
+import { recipePath } from '@/services/site'
 import '@/styles/recipe.css'
 
 /** Базовое кол-во порций, на которое рассчитаны количества в данных. */
@@ -44,51 +46,24 @@ function labelsFor(groupId: FilterGroupId, ids: string[]): string {
     return got.length ? got.join(', ') : '—'
 }
 
-export default function RecipePage() {
-    const { id = '' } = useParams()
-    const navigate = useNavigate()
+export default function RecipePage({ recipe }: { recipe: Recipe }) {
+    const { push, back } = useRouter()
     const { user, isReady } = useAuth()
     const { favorites, add: addFav, remove: removeFav, loading: favoritesLoading, error: favoritesError } = useFavorites()
     const { has: isCooked } = useCooked(user?.id)
     const { getRating } = useRatings()
 
-    const { recipes, loading, error, reload } = useRecipes()
-    const recipe = recipes.find((r) => r.id === id)
     const [servings, setServings] = useState(BASE_SERVINGS)
 
-    useEffect(() => {
-        const prev = document.title
-        document.title = recipe
-            ? `${recipe.title} — Cookify`
-            : 'Рецепт не найден — Cookify'
-        window.scrollTo(0, 0)
-        return () => { document.title = prev }
-    }, [recipe])
-
     const onToggleFav = useCallback(() => {
-        if (!recipe || !isReady) return
+        if (!isReady) return
         if (!user) {
-            navigate(`/login?next=${encodeURIComponent(`/recipe/${recipe.id}`)}`)
+            push(`/login?next=${encodeURIComponent(recipePath(recipe.id))}`)
             return
         }
         if (favorites.has(recipe.id)) removeFav(recipe.id)
         else addFav(recipe.id)
-    }, [recipe, isReady, user, navigate, favorites, addFav, removeFav])
-
-    if (!recipe) {
-        return (
-            <>
-                <Header />
-                <main className="rp" role="main">
-                    <div className="rp__container rp__notfound">
-                        <h1>{loading ? 'Загружаем рецепт…' : error ?? 'Рецепт не найден'}</h1>
-                        {error && <button type="button" className="rp__cta" onClick={reload}>Повторить</button>}
-                        <Link to="/" className="rp__cta">На главную</Link>
-                    </div>
-                </main>
-            </>
-        )
-    }
+    }, [recipe.id, isReady, user, push, favorites, addFav, removeFav])
 
     const factor = servings / BASE_SERVINGS
     const rating = getRating(recipe.id)
@@ -107,7 +82,7 @@ export default function RecipePage() {
                     <button
                         type="button"
                         className="rp__back"
-                        onClick={() => navigate(-1)}
+                        onClick={back}
                         aria-label="Назад"
                     >
                         <ArrowLeft size={18} aria-hidden="true" />
@@ -264,12 +239,21 @@ export default function RecipePage() {
                         </ul>
                     </section>
 
+                    {Boolean(recipe.steps?.length) && (
+                        <section className="rp__ing" aria-labelledby="recipe-instructions">
+                            <h2 id="recipe-instructions" className="rp__h2">Пошаговый рецепт</h2>
+                            <ol className="rp__instructions">
+                                {recipe.steps?.map((step, index) => <li key={index}>{step.text}</li>)}
+                            </ol>
+                        </section>
+                    )}
+
                     <div className="rp__cta-wrap">
                         <button
                             type="button"
                             className="rp__cta"
                             disabled={!hasSteps}
-                            onClick={() => navigate(`/recipe/${recipe.id}/cook`)}
+                            onClick={() => push(`${recipePath(recipe.id)}/cook`)}
                         >
                             Перейти в режим готовки
                             <ArrowRight size={18} aria-hidden="true" />

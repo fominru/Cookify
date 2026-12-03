@@ -1,8 +1,11 @@
+'use client'
+
 import {
     useState, useMemo, useCallback, useEffect, useRef,
     type ChangeEvent,
 } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
     ArrowLeft, Plus, Trash2, Check, ImagePlus, Pencil,
     CircleCheck, X,
@@ -149,17 +152,15 @@ function isUnique(d: RecipeDraft, recipes: Recipe[]): boolean {
     )
 }
 
-export default function UploadRecipePage() {
-    const navigate = useNavigate()
-    const [params] = useSearchParams()
+export default function UploadRecipePage({ showDrafts, editId }: { showDrafts: boolean; editId?: string }) {
+    const { push: navigate, refresh } = useRouter()
     const { user } = useAuth()
-    const { recipes, loading: catalogLoading, error: catalogError, reload } = useRecipes()
+    const { recipes, loading: catalogLoading, error: catalogError } = useRecipes()
     const { drafts, save, remove, getById } = useDrafts(user?.id)
 
     const [tab, setTab] = useState<'new' | 'drafts'>(
-        params.get('tab') === 'drafts' ? 'drafts' : 'new',
+        showDrafts ? 'drafts' : 'new',
     )
-    const editId = params.get('draft')
     const [draft, setDraft] = useState<EditorDraft>(() => {
         if (editId) {
             const d = getById(editId)
@@ -177,13 +178,6 @@ export default function UploadRecipePage() {
     const [exitOpen, setExitOpen] = useState(false)
     const fileRef = useRef<HTMLInputElement>(null)
     const coverRequest = useRef(0)
-
-    useEffect(() => {
-        const prev = document.title
-        document.title = 'Загрузить рецепт — Cookify'
-        window.scrollTo(0, 0)
-        return () => { document.title = prev }
-    }, [])
 
     // Exit-модалка: Esc закрывает + блок скролла фона + автофокус
     // на безопасную «Сохранить черновик» (паттерн как у ConfirmModal).
@@ -362,8 +356,8 @@ export default function UploadRecipePage() {
                 steps: draft.steps.filter((step) => step.text.trim()).map(recipeStep),
             })
             remove(draft.id)
-            reload()
-            navigate(`/recipe/${recipeId}`)
+            refresh()
+            navigate(`/recipe/${encodeURIComponent(recipeId)}`)
         } catch (error) {
             setPublishError(error instanceof Error ? error.message : 'Не удалось опубликовать рецепт.')
         } finally {
@@ -477,7 +471,7 @@ export default function UploadRecipePage() {
                                 <ul className="ur__draft-list" role="list">
                                     {publishedRecipes.map((r) => (
                                         <li key={r.id} className="ur__draft-row">
-                                            <Link to={`/recipe/${r.id}`} className="ur__draft-open">
+                                            <Link href={`/recipe/${r.id}`} className="ur__draft-open">
                                                 <CircleCheck size={16} className="ur__draft-ic ur__draft-ic--ok" aria-hidden="true" />
                                                 <span className="ur__draft-name">{r.title}</span>
                                             </Link>

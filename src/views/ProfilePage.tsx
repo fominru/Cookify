@@ -1,3 +1,5 @@
+'use client'
+
 import {
     useState,
     useEffect,
@@ -6,7 +8,7 @@ import {
     type FormEvent,
     type KeyboardEvent,
 } from 'react'
-import { Link } from 'react-router-dom'
+import Link from 'next/link'
 import { Pencil, Key, LogOut, X, ArrowLeft, ShieldCheck } from 'lucide-react'
 import Header from '@/components/layout/Header'
 import { PasswordField } from '@/components/auth/AuthComponents'
@@ -160,7 +162,7 @@ export default function ProfilePage() {
             <div className="profile-page">
                 <main className="profile-container" role="main">
                     <Link
-                        to="/"
+                        href="/"
                         className="profile-back"
                         aria-label="Вернуться на главную"
                     >
@@ -271,7 +273,7 @@ export default function ProfilePage() {
                                     <span>Изменить пароль</span>
                                 </button>
                                 {access === 'granted' && (
-                                    <Link to="/admin" className="profile-change-password">
+                                    <Link href="/admin" className="profile-change-password">
                                         <ShieldCheck size={16} aria-hidden="true" />
                                         <span>Админка Cookify</span>
                                     </Link>

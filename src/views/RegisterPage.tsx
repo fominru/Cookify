@@ -1,10 +1,13 @@
+'use client'
+
 import {
     useState,
     useCallback,
     useEffect,
     type FormEvent,
 } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
     AuthCard,
     PasswordField,
@@ -20,24 +23,15 @@ const CODE_PATTERN = new RegExp(`^\\d{${CODE_LENGTH}}$`)
 
 type Step = 'form' | 'verify'
 
-export default function RegisterPage() {
+export default function RegisterPage({ destination }: { destination?: string }) {
     const { register, resendCode, verifyCode, isAuthenticated } = useAuth()
-    const navigate = useNavigate()
-    const [searchParams] = useSearchParams()
-    const next = authDestination(searchParams.get('next'))
+    const { replace } = useRouter()
+    const next = authDestination(destination ?? null)
 
     // Редирект из useEffect — иначе React ругается на setState во время рендера.
     useEffect(() => {
-        if (isAuthenticated) navigate(next, { replace: true })
-    }, [isAuthenticated, navigate, next])
-
-    useEffect(() => {
-        const prev = document.title
-        document.title = 'Регистрация — Cookify'
-        return () => {
-            document.title = prev
-        }
-    }, [])
+        if (isAuthenticated) replace(next)
+    }, [isAuthenticated, replace, next])
 
     const [step, setStep] = useState<Step>('form')
 
@@ -120,7 +114,7 @@ export default function RegisterPage() {
             setCodeError(null)
             try {
                 await verifyCode(email, token)
-                navigate(next, { replace: true })
+                replace(next)
             } catch (err) {
                 if (err instanceof AuthError) setCodeError(err.message)
                 else setCodeError('Не удалось подтвердить код')
@@ -128,7 +122,7 @@ export default function RegisterPage() {
                 setVerifying(false)
             }
         },
-        [code, email, verifyCode, navigate, next],
+        [code, email, verifyCode, replace, next],
     )
 
     const handleResend = useCallback(async () => {
@@ -156,7 +150,7 @@ export default function RegisterPage() {
                     <p className="auth-footer-text">
                         Уже есть аккаунт?{' '}
                         <Link
-                            to={`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}
+                            href={`/login${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}
                             className="auth-link auth-link--bold"
                         >
                             Войти
