@@ -6,8 +6,10 @@ import { RecipesProvider } from '@/components/contexts/RecipesContext'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
+import { ForgotPasswordPage, ResetPasswordPage } from '@/pages/PasswordRecoveryPage'
 import RegisterPage from '@/pages/RegisterPage'
 import ProfilePage from '@/pages/ProfilePage'
+import { resetPasswordPath } from '@/services/supabase'
 
 /**
  * Тяжёлые/редкие страницы — через lazy() + Suspense, чтобы не тянуть
@@ -55,6 +57,8 @@ export default function App() {
                         <Routes>
                             <Route path="/" element={<HomePage />} />
                             <Route path="/login" element={<LoginPage />} />
+                            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                            <Route path={resetPasswordPath} element={<ResetPasswordPage />} />
                             <Route path="/register" element={<RegisterPage />} />
                             <Route
                                 path="/profile"

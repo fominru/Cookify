@@ -2,6 +2,7 @@ project_id = "cookify"
 
 [auth]
 site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/reset-password", "http://127.0.0.1:5173/reset-password"]
 
 [auth.email]
 enable_confirmations = true

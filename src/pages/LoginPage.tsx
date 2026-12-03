@@ -129,17 +129,9 @@ export default function LoginPage() {
                 />
 
                 <div className="auth-row-end">
-                    <button
-                        type="button"
-                        className="auth-link auth-link--muted"
-                        onClick={() =>
-                            alert(
-                                'Восстановление пароля будет добавлено в следующей итерации',
-                            )
-                        }
-                    >
+                    <Link to="/forgot-password" state={{ email }} className="auth-link auth-link--muted">
                         Забыли пароль?
-                    </button>
+                    </Link>
                 </div>
 
                 {generalErr && (

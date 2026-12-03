@@ -1,6 +1,6 @@
 import type { AuthError as SupabaseAuthError, User as SupabaseUser } from '@supabase/supabase-js'
 import type { User } from '@/types'
-import { database, rasterImage } from './supabase'
+import { database, finishPasswordRecovery, hasPasswordRecoverySession, rasterImage, resetPasswordPath } from './supabase'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -80,6 +80,22 @@ export const authApi = {
     async verifyCode(email: string, token: string) {
         const { error } = await database().auth.verifyOtp({ type: 'email', email: email.trim(), token })
         check(error)
+    },
+
+    async requestPasswordReset(email: string) {
+        const { error } = await database().auth.resetPasswordForEmail(email.trim(), {
+            redirectTo: new URL(resetPasswordPath, window.location.origin).href,
+        })
+        check(error)
+    },
+
+    async resetPassword(password: string) {
+        if (!await hasPasswordRecoverySession()) return false
+        const { error } = await database().auth.updateUser({ password })
+        if (error?.code === 'session_not_found' || error?.code === 'session_expired') return false
+        check(error)
+        finishPasswordRecovery()
+        return true
     },
 
     async updateProfile(user: User, updates: ProfileUpdates) {
